@@ -354,6 +354,10 @@
             let lastTouchTime = 0;
 
             document.addEventListener('DOMContentLoaded', () => {
+                if (navigator.maxTouchPoints > 0) {
+                    document.getElementById('tutorial-text').innerHTML =
+                        'Drag items here!<br>Double-tap to remove.';
+                }
                 initializeScene();
             });
 
@@ -532,16 +536,40 @@
                 el.addEventListener('touchstart', onInteract);
 
                 // Double click to remove
-                el.addEventListener('dblclick', () => {
-                    createPoof(el);
-                    el.remove();
-                    if (selectedSticker === el) {
-                        deselectSticker();
+                el.addEventListener('dblclick', () => removeSticker(el));
+
+                // Double tap to remove (touch screens do not send dblclick)
+                let tapX = 0, tapY = 0, tapMoved = false, lastTapTime = 0;
+                el.addEventListener('touchstart', (e) => {
+                    tapX = e.touches[0].clientX;
+                    tapY = e.touches[0].clientY;
+                    tapMoved = false;
+                }, { passive: true });
+                el.addEventListener('touchmove', (e) => {
+                    if (Math.abs(e.touches[0].clientX - tapX) > 10 ||
+                        Math.abs(e.touches[0].clientY - tapY) > 10) tapMoved = true;
+                }, { passive: true });
+                el.addEventListener('touchend', () => {
+                    if (tapMoved) { lastTapTime = 0; return; }
+                    const now = Date.now();
+                    if (now - lastTapTime < 400) {
+                        lastTapTime = 0;
+                        removeSticker(el);
+                    } else {
+                        lastTapTime = now;
                     }
-                });
+                }, { passive: true });
 
                 el.onmousedown = (e) => startDrag(e, el);
                 el.ontouchstart = (e) => startDrag(e, el);
+            }
+
+            function removeSticker(el) {
+                createPoof(el);
+                el.remove();
+                if (selectedSticker === el) {
+                    deselectSticker();
+                }
             }
 
             function startDrag(e, el) {
@@ -625,6 +653,33 @@
                 scaleContainer.style.display = 'none';
             }
 
+            function isIOS() {
+                return /iP(hone|ad|od)/.test(navigator.userAgent) ||
+                    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            }
+
+            function showSavePicture(dataUrl) {
+                const overlay = document.createElement('div');
+                overlay.id = 'save-overlay';
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.85);' +
+                    'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
+                    'gap:14px;padding:16px;box-sizing:border-box;';
+                const msg = document.createElement('div');
+                msg.textContent = 'Press and hold the picture, then choose Save to Photos.';
+                msg.style.cssText = 'color:#fff;font-weight:700;text-align:center;font-size:1.1rem;';
+                const img = document.createElement('img');
+                img.src = dataUrl;
+                img.alt = 'Your Popsicle Party scene';
+                img.style.cssText = 'max-width:100%;max-height:70%;border-radius:12px;' +
+                    '-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;';
+                const close = document.createElement('button');
+                close.className = 'btn';
+                close.textContent = 'Close';
+                close.onclick = () => overlay.remove();
+                overlay.append(msg, img, close);
+                document.body.appendChild(overlay);
+            }
+
             function saveScene() {
                 deselectSticker();
                 // Hide the tutorial text before saving if it is still visible,
@@ -638,10 +693,17 @@
                     useCORS: true, // Attempt to handle CORS if external images are involved
                     scale: 2 // Better resolution
                 }).then(canvas => {
-                    const link = document.createElement('a');
-                    link.download = 'popsicle-party-scene.png';
-                    link.href = canvas.toDataURL('image/png');
-                    link.click();
+                    const dataUrl = canvas.toDataURL('image/png');
+                    if (isIOS()) {
+                        // iPhone/iPad Safari ignores downloads from embedded pages,
+                        // so show the picture to press-and-hold and save.
+                        showSavePicture(dataUrl);
+                    } else {
+                        const link = document.createElement('a');
+                        link.download = 'popsicle-party-scene.png';
+                        link.href = dataUrl;
+                        link.click();
+                    }
 
                     // Restore tutorial text if it was visible
                     if (wasVisible) tutorialText.style.display = 'block';
