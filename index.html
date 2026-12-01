@@ -567,16 +567,7 @@
                 const stickers = document.querySelectorAll('.sticker');
                 stickers.forEach(s => s.remove());
                 deselectSticker();
-
-                // Add back the banner just for fun, or leave empty
-                const newBanner = document.createElement('img');
-                newBanner.src = 'images/banner.png';
-                newBanner.className = 'sticker';
-                newBanner.style.top = '20px';
-                newBanner.style.left = '20%';
-                newBanner.id = 'main-banner';
-                stage.appendChild(newBanner);
-                makeDraggable(newBanner);
+                // The stage is left empty on reset, including the banner.
             }
 
             function selectSticker(el) {
