@@ -20,6 +20,11 @@
             background-color: #333;
         }
 
+        :root {
+            /* Sticker height: 150px on desktop, shrinks on narrow screens */
+            --sticker-h: clamp(90px, 22vw, 150px);
+        }
+
         #game-container {
             display: flex;
             flex-direction: column;
@@ -60,6 +65,7 @@
             cursor: grab;
             transition: transform 0.1s;
             filter: drop-shadow(2px 2px 0px rgba(255, 255, 255, 0.5));
+            touch-action: pan-x; /* sideways swipes scroll the tray */
         }
 
         .tray-item:hover {
@@ -76,7 +82,7 @@
             cursor: grab;
             user-select: none;
             /* Default heights for stickers */
-            height: 150px;
+            height: var(--sticker-h);
             filter: drop-shadow(2px 4px 6px rgba(0, 0, 0, 0.2));
             transition: transform 0.1s;
         }
@@ -95,12 +101,12 @@
 
         /* Specific sizing tweaks for assets */
         .sticker[src*="images/p.png"] {
-            height: 200px;
+            height: calc(var(--sticker-h) * 1.33);
         }
 
         /* Cat needs to be big */
         .sticker[src*="images/v.png"] {
-            height: 200px;
+            height: calc(var(--sticker-h) * 1.33);
             top: 10px;
             right: 10px;
             display: flex;
@@ -287,8 +293,9 @@
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
+            width: 90%;
             color: rgba(0, 0, 0, 0.3);
-            font-size: 2rem;
+            font-size: clamp(1.2rem, 5vw, 2rem);
             font-weight: bold;
             pointer-events: none;
             text-align: center;
@@ -344,6 +351,7 @@
             let highestZ = 10; // To keep track of layering
             let selectedSticker = null;
             let backgroundOptions = [];
+            let lastTouchTime = 0;
 
             document.addEventListener('DOMContentLoaded', () => {
                 initializeScene();
@@ -404,8 +412,33 @@
                     img.alt = name || '';
                     img.className = 'tray-item';
                     img.title = name || '';
-                    img.onmousedown = (e) => spawnSticker(e, src);
-                    img.ontouchstart = (e) => spawnSticker(e, src);
+                    img.onmousedown = (e) => {
+                        // Ignore the mouse event a phone sends after a tap
+                        if (Date.now() - lastTouchTime < 800) return;
+                        spawnSticker(e, src);
+                    };
+                    // Touch: swipe sideways to scroll the tray,
+                    // drag upward to pull a sticker onto the stage.
+                    let touchStartX = 0, touchStartY = 0, pulled = false;
+                    img.addEventListener('touchstart', (e) => {
+                        lastTouchTime = Date.now();
+                        touchStartX = e.touches[0].clientX;
+                        touchStartY = e.touches[0].clientY;
+                        pulled = false;
+                    }, { passive: true });
+                    img.addEventListener('touchmove', (e) => {
+                        lastTouchTime = Date.now();
+                        if (pulled) return;
+                        const dx = e.touches[0].clientX - touchStartX;
+                        const dy = e.touches[0].clientY - touchStartY;
+                        if (dy < -12 && Math.abs(dy) > Math.abs(dx)) {
+                            pulled = true;
+                            spawnSticker(e, src);
+                        }
+                    }, { passive: false });
+                    img.addEventListener('touchend', () => {
+                        lastTouchTime = Date.now();
+                    }, { passive: true });
                     tray.appendChild(img);
                 });
             }
@@ -516,7 +549,7 @@
 
                 let startX, startY, initialLeft, initialTop;
 
-                if (e.type === 'touchstart') {
+                if (e.touches && e.touches.length > 0) {
                     startX = e.touches[0].clientX;
                     startY = e.touches[0].clientY;
                 } else {
